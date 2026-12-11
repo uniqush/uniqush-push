@@ -678,7 +678,7 @@ func (ps *pushService) pushOne(psp *push.PushServiceProvider, dp *push.DeliveryP
 
 	response, err := webpush.SendNotificationWithContext(ctx, message, subscription, options)
 	if err != nil {
-		result.Err = push.NewConnectionError(err)
+		result.Err = push.NewConnectionError(withoutURL(err))
 		return result
 	}
 	// webpush-go returns the raw response and neither inspects the status nor

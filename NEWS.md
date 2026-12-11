@@ -3,6 +3,12 @@ uniqush-push NEWS
 Unreleased
 ----------
 
+UnifiedPush / Web Push:
+
+- Bugfix: A failed connection to a subscription's endpoint, or an endpoint that did not parse, no longer puts
+  the endpoint in the log or the `/push` and `/subscribe` error. The endpoint lets anyone push to that browser.
+  The error keeps the HTTP method and the cause, such as `connection refused`.
+
 ADM:
 
 - Bugfix: A device ADM reported `Unregistered` was not removed, and not listed in `/removed`. It now is,

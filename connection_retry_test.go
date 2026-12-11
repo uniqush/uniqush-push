@@ -32,7 +32,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/uniqush/uniqush-push/conf"
 	"github.com/uniqush/uniqush-push/push"
+	"github.com/uniqush/uniqush-push/srv/webpush"
 )
 
 func TestTransientConnectionFailure(t *testing.T) {
@@ -261,5 +263,63 @@ func TestPermanentConnectionErrorIsNotRetried(t *testing.T) {
 
 	if result.Err != originalErr {
 		t.Fatalf("permanent connection error was changed to %T", result.Err)
+	}
+}
+
+// A refused Web Push connection is retried even though the endpoint's URL is
+// stripped from the error it carries.
+func TestWebPushRefusedConnectionIsRetried(t *testing.T) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	addr := listener.Addr().String()
+	listener.Close()
+
+	file := conf.NewConfigFile()
+	file.AddOption("webpush", "allow_private_addresses", "true")
+	service := webpush.NewPushService("webpush")
+	defer service.Finalize()
+	service.SetPushServiceConfig(push.NewPushServiceConfig(file, "webpush"))
+
+	privateKey, publicKey, err := webpush.GenerateVAPIDKeys()
+	if err != nil {
+		t.Fatal(err)
+	}
+	psp := push.NewEmptyPushServiceProvider()
+	if err := service.BuildPushServiceProviderFromMap(map[string]string{
+		"service": "svc", "pushservicetype": "webpush", "subscriber": "admin@example.org",
+		"vapidpublickey": publicKey, "vapidprivatekey": privateKey,
+	}, psp); err != nil {
+		t.Fatal(err)
+	}
+	// A real subscription's keys: a P-256 public key and a 16-byte auth secret.
+	p256dh := "BNcRdreALRFXTkOOUHK1EtK2wtaz5Ry4YfYCA_0QTpQtUbVlUls0VJXg7A8u-Ts1XbjhazAkj7I99e8QcYP7DkM"
+	auth := "tBHItJI5svbpez7KI4CCXg"
+	dp := push.NewEmptyDeliveryPoint()
+	if err := service.BuildDeliveryPointFromMap(map[string]string{
+		"service": "svc", "subscriber": "sub", "pushservicetype": "webpush",
+		"endpoint": "http://" + addr + "/send/SECRETTOKEN123", "p256dh": p256dh, "auth": auth,
+	}, dp); err != nil {
+		t.Fatal(err)
+	}
+
+	dpQueue := make(chan *push.DeliveryPoint, 1)
+	dpQueue <- dp
+	close(dpQueue)
+	resQueue := make(chan *push.Result, 4)
+	notification := push.NewEmptyNotification()
+	notification.Data["msg"] = "hi"
+	service.Push(psp, dpQueue, resQueue, notification)
+	result := <-resQueue
+
+	retryTransientConnectionError(result)
+
+	retryErr, ok := result.Err.(*push.RetryError)
+	if !ok {
+		t.Fatalf("result error = %T %v, want *push.RetryError", result.Err, result.Err)
+	}
+	if text := retryErr.Error(); strings.Contains(text, "SECRETTOKEN123") || !strings.Contains(text, "connection refused") {
+		t.Errorf("retry error %q should name the cause and not the endpoint", text)
 	}
 }
