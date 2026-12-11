@@ -3,6 +3,7 @@ package webpush
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"net"
 	"net/url"
@@ -65,6 +66,39 @@ func (p *EndpointPolicy) SetAllowedHosts(hosts []string) {
 	p.AllowedHosts = allowed
 }
 
+// urlCause returns what went wrong without the URL. net/url quotes the whole
+// input in its errors, and an endpoint is a capability: whoever holds it can
+// push to that browser. Errors are logged and returned from the REST API.
+func urlCause(err error) error {
+	var urlErr *url.Error
+	if errors.As(err, &urlErr) {
+		return urlErr.Err
+	}
+	return err
+}
+
+// requestError is a failed request without the URL net/http quotes in its
+// *url.Error. It unwraps to the cause so errors.Is and errors.As still reach
+// the net.OpError, syscall and DNS errors that retry decisions inspect.
+type requestError struct {
+	op      string
+	err     error
+	timeout bool
+}
+
+func (e *requestError) Error() string { return e.op + ": " + e.err.Error() }
+func (e *requestError) Unwrap() error { return e.err }
+func (e *requestError) Timeout() bool { return e.timeout }
+
+// withoutURL strips the request URL from an error returned by an http.Client.
+func withoutURL(err error) error {
+	var urlErr *url.Error
+	if !errors.As(err, &urlErr) {
+		return err
+	}
+	return &requestError{op: urlErr.Op, err: urlErr.Err, timeout: urlErr.Timeout()}
+}
+
 // ValidateSyntax checks everything about an endpoint that can be judged without
 // touching the network. It runs at /subscribe time, so a bad endpoint is
 // rejected when someone can still read the error.
@@ -77,7 +111,7 @@ func (p *EndpointPolicy) ValidateSyntax(endpoint string) error {
 	}
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
-		return fmt.Errorf("endpoint is not a valid URL: %v", err)
+		return fmt.Errorf("endpoint is not a valid URL: %v", urlCause(err))
 	}
 	switch strings.ToLower(parsed.Scheme) {
 	case "https", "http":
@@ -118,7 +152,7 @@ func (p *EndpointPolicy) ValidateForSendContext(ctx context.Context, endpoint st
 
 	parsed, err := url.Parse(endpoint)
 	if err != nil {
-		return fmt.Errorf("endpoint is not a valid URL: %v", err)
+		return fmt.Errorf("endpoint is not a valid URL: %v", urlCause(err))
 	}
 	host := parsed.Hostname()
 
