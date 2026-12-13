@@ -9,6 +9,10 @@ UnifiedPush / Web Push:
   the endpoint in the log or the `/push` and `/subscribe` error. The endpoint lets anyone push to that browser.
   The error keeps the HTTP method and the cause, such as `connection refused`.
 
+Configuration:
+
+- Bugfix: Configuration files saved with a UTF-8 byte order mark now load.
+
 ADM:
 
 - Bugfix: A device ADM reported `Unregistered` was not removed, and not listed in `/removed`. It now is,
