@@ -11,6 +11,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"sync"
 	"testing"
@@ -257,6 +258,14 @@ func TestBuildPushServiceProviderRejectsMissingFields(t *testing.T) {
 	// pass /addpsp and only surface later as a failed push -- while the error
 	// message claimed the file had been checked for readability.
 	t.Run("the credentials file is validated at registration", func(t *testing.T) {
+		register := func(path string) error {
+			kv := map[string]string{}
+			for k, v := range base {
+				kv[k] = v
+			}
+			kv["credentialsfile"] = path
+			return service.BuildPushServiceProviderFromMap(kv, push.NewEmptyPushServiceProvider())
+		}
 		withCredentials := func(t *testing.T, contents []byte, mode os.FileMode) error {
 			t.Helper()
 			path := filepath.Join(t.TempDir(), "service-account.json")
@@ -269,26 +278,19 @@ func TestBuildPushServiceProviderRejectsMissingFields(t *testing.T) {
 				}
 				t.Cleanup(func() { _ = os.Chmod(path, 0600) })
 			}
-			kv := map[string]string{}
-			for k, v := range base {
-				kv[k] = v
-			}
-			kv["credentialsfile"] = path
-			return service.BuildPushServiceProviderFromMap(kv, push.NewEmptyPushServiceProvider())
+			return register(path)
 		}
 
 		t.Run("a missing file", func(t *testing.T) {
-			kv := map[string]string{}
-			for k, v := range base {
-				kv[k] = v
-			}
-			kv["credentialsfile"] = "/nonexistent/service-account.json"
-			if err := service.BuildPushServiceProviderFromMap(kv, push.NewEmptyPushServiceProvider()); err == nil {
+			if err := register(filepath.Join(t.TempDir(), "missing.json")); err == nil {
 				t.Error("Expected an error for a missing credentials file")
 			}
 		})
 
 		t.Run("a file that cannot be read", func(t *testing.T) {
+			if runtime.GOOS == "windows" {
+				t.Skip("Windows chmod does not remove read access")
+			}
 			if os.Geteuid() == 0 {
 				t.Skip("running as root, which can read anything")
 			}
@@ -298,6 +300,13 @@ func TestBuildPushServiceProviderRejectsMissingFields(t *testing.T) {
 			}
 			if !strings.Contains(err.Error(), "could not read") {
 				t.Errorf("Expected a read error, got: %v", err)
+			}
+		})
+
+		t.Run("a directory cannot be read as credentials", func(t *testing.T) {
+			err := register(t.TempDir())
+			if err == nil || !strings.Contains(err.Error(), "could not read") {
+				t.Fatalf("Expected a read error for the credentials directory, got %v", err)
 			}
 		})
 
