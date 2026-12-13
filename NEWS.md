@@ -3,6 +3,10 @@ uniqush-push NEWS
 Unreleased
 ----------
 
+Health checks:
+
+- Bugfix: The health probe uses IPv6 loopback when the server listens on the IPv6 wildcard address.
+
 UnifiedPush / Web Push:
 
 - Bugfix: A failed connection to a subscription's endpoint, or an endpoint that did not parse, no longer puts

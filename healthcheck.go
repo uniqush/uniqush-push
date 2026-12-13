@@ -43,9 +43,10 @@ func healthcheck(confPath string) error {
 		if host, port, err = net.SplitHostPort(addr); err != nil {
 			return err
 		}
-		// A server listening on all interfaces is reachable on loopback, and the
-		// unspecified address is not something to connect to.
-		if ip := net.ParseIP(host); host == "" || (ip != nil && ip.IsUnspecified()) {
+		switch ip := net.ParseIP(host); {
+		case ip.Equal(net.IPv6zero):
+			host = "::1"
+		case host == "" || ip.Equal(net.IPv4zero):
 			host = "127.0.0.1"
 		}
 		url = "http://" + net.JoinHostPort(host, port) + HealthURL
