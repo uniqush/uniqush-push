@@ -14,6 +14,10 @@ ADM:
 - Bugfix: A device ADM reported `Unregistered` was not removed, and not listed in `/removed`. It now is,
   with `vendorReason`.
 
+Push delivery:
+
+- Bugfix: Windows now retries connection refusals and resets reported by Winsock.
+
 29 Oct 2026, uniqush-push 2.12.0
 --------------------------------
 

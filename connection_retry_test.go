@@ -27,6 +27,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"net/url"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -75,6 +76,17 @@ func TestTransientConnectionFailure(t *testing.T) {
 				t.Errorf("transientConnectionFailure(%T) = %v, want %v", test.err, got, test.want)
 			}
 		})
+	}
+}
+
+func TestTransientWinsockFailure(t *testing.T) {
+	if runtime.GOOS != "windows" {
+		t.Skip("Winsock errors apply on Windows")
+	}
+	for _, code := range []syscall.Errno{wsaConnectionReset, wsaConnectionRefused} {
+		if !transientConnectionFailure(&net.OpError{Op: "dial", Net: "tcp", Err: code}) {
+			t.Errorf("Winsock error %d was not classified as transient", code)
+		}
 	}
 }
 
@@ -140,7 +152,11 @@ func TestConnectionRefusedRetries(t *testing.T) {
 	defer transport.CloseIdleConnections()
 	client := &http.Client{Transport: transport, Timeout: 2 * time.Second}
 	err = postError(t, client, "http://"+address)
-	if !errors.Is(err, syscall.ECONNREFUSED) {
+	refused := syscall.ECONNREFUSED
+	if runtime.GOOS == "windows" {
+		refused = wsaConnectionRefused
+	}
+	if !errors.Is(err, refused) {
 		t.Fatalf("POST error = %T %v, want connection refused", err, err)
 	}
 	if !transientConnectionFailure(err) {
@@ -319,7 +335,15 @@ func TestWebPushRefusedConnectionIsRetried(t *testing.T) {
 	if !ok {
 		t.Fatalf("result error = %T %v, want *push.RetryError", result.Err, result.Err)
 	}
-	if text := retryErr.Error(); strings.Contains(text, "SECRETTOKEN123") || !strings.Contains(text, "connection refused") {
+	refused := syscall.ECONNREFUSED
+	if runtime.GOOS == "windows" {
+		refused = wsaConnectionRefused
+	}
+	var connectionErr *push.ConnectionError
+	if !errors.As(retryErr.Reason, &connectionErr) || !errors.Is(connectionErr.Err, refused) {
+		t.Fatalf("retry reason = %v, want connection refused", retryErr.Reason)
+	}
+	if text := retryErr.Error(); strings.Contains(text, "SECRETTOKEN123") || !strings.Contains(text, connectionErr.Err.Error()) {
 		t.Errorf("retry error %q should name the cause and not the endpoint", text)
 	}
 }
