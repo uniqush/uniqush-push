@@ -2,6 +2,7 @@ package http_api
 
 import (
 	"net/http"
+	"runtime"
 	"sync"
 	"testing"
 	"time"
@@ -158,6 +159,10 @@ func TestTheDeadlineIsPerAttempt(t *testing.T) {
 		//nolint:staticcheck // SA1008: HTTP/2 field names are lowercase on the wire
 		values := r.Header["authorization"]
 		if len(values) > 0 && values[0] == authorizationHeader(current) {
+			// Wait for a new clock tick so fresh deadlines cannot tie.
+			for start := time.Now(); !time.Now().After(start); {
+				runtime.Gosched()
+			}
 			return refusalResponse(), nil, nil
 		}
 		return okResponse(), nil, nil
@@ -183,10 +188,6 @@ func TestTheDeadlineIsPerAttempt(t *testing.T) {
 	for _, deadline := range deadlines {
 		expectAbout(t, time.Until(deadline), 5*time.Second)
 	}
-	// The precise assertion, and the one a mock that answers instantly can
-	// still make: two deadlines set at two moments cannot be the same instant,
-	// while a retry that inherited the first request's context would carry
-	// exactly the deadline the first one had.
 	if !deadlines[1].After(deadlines[0]) {
 		t.Errorf("The retry carried the first attempt's deadline (%v), rather than one of its own.\n"+
 			"Sharing a deadline means a slow first attempt leaves the fallback no time to run, "+
