@@ -327,6 +327,16 @@ func TestAValueBeforeAnySectionGoesToTheDefaultSection(t *testing.T) {
 	}
 }
 
+func TestReadConfigWithUTF8BOM(t *testing.T) {
+	c := readOrFail(t, "\uFEFF[WebFrontend]\r\naddr = localhost:9898\r\nlabel = \uFEFFvalue\r\n")
+	if value, err := c.GetString("WebFrontend", "addr"); err != nil || value != "localhost:9898" {
+		t.Errorf("Expected the frontend address, got %q, %v", value, err)
+	}
+	if value, err := c.GetString("WebFrontend", "label"); err != nil || value != "\uFEFFvalue" {
+		t.Errorf("Expected the literal value, got %q, %v", value, err)
+	}
+}
+
 // TestALineLongerThanTheReadBufferIsNotTruncated covers the reader's own
 // buffer, which is 4096 bytes by default.
 //

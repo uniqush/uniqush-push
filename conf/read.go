@@ -56,6 +56,10 @@ func ReadConfigBytes(conf []byte) (c *ConfigFile, err error) {
 // representation can be queried with GetString, etc.
 func (c *ConfigFile) Read(reader io.Reader) (err error) {
 	buf := bufio.NewReader(reader)
+	const bom = "\uFEFF"
+	if prefix, _ := buf.Peek(len(bom)); string(prefix) == bom {
+		_, _ = buf.Discard(len(bom))
+	}
 
 	var section, option string
 	section = DefaultSection
