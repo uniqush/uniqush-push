@@ -71,3 +71,27 @@ func TestHealthcheck(t *testing.T) {
 		})
 	}
 }
+
+func TestHealthcheckIPv6Wildcard(t *testing.T) {
+	listener, err := net.Listen("tcp6", "[::]:0")
+	if err != nil {
+		t.Skipf("IPv6 listener unavailable: %v", err)
+	}
+	server := httptest.NewUnstartedServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != HealthURL {
+			http.NotFound(w, r)
+		}
+	}))
+	server.Listener.Close()
+	server.Listener = listener
+	server.Start()
+	t.Cleanup(server.Close)
+
+	confPath := filepath.Join(t.TempDir(), "uniqush-push.conf")
+	if err := os.WriteFile(confPath, []byte("[WebFrontend]\naddr="+listener.Addr().String()+"\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := healthcheck(confPath); err != nil {
+		t.Fatalf("Expected healthy IPv6 listener, got %v", err)
+	}
+}
