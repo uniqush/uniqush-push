@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -32,7 +33,7 @@ func TestLoadOrCreateVAPIDKeysRefusesToOverwrite(t *testing.T) {
 			t.Fatalf("Expected the keys to be written to disk: %v", err)
 		}
 		// The private key is a credential.
-		if mode := info.Mode().Perm(); mode != 0600 {
+		if mode := info.Mode().Perm(); runtime.GOOS != "windows" && mode != 0600 {
 			t.Errorf("Expected mode 0600, got %o", mode)
 		}
 	})
@@ -54,6 +55,9 @@ func TestLoadOrCreateVAPIDKeysRefusesToOverwrite(t *testing.T) {
 	})
 
 	t.Run("an unreadable file is a hard error, not a reason to regenerate", func(t *testing.T) {
+		if runtime.GOOS == "windows" {
+			t.Skip("Windows chmod does not remove read access")
+		}
 		if os.Geteuid() == 0 {
 			t.Skip("running as root, which can read anything")
 		}
@@ -84,6 +88,12 @@ func TestLoadOrCreateVAPIDKeysRefusesToOverwrite(t *testing.T) {
 		}
 		if !strings.Contains(string(data), `"vapidpublickey":"a"`) {
 			t.Errorf("The existing key file was overwritten: %s", data)
+		}
+	})
+
+	t.Run("a directory at the key path is a read error", func(t *testing.T) {
+		if _, err := loadOrCreateVAPIDKeys(t.TempDir()); err == nil || !strings.Contains(err.Error(), "refusing to generate") {
+			t.Fatalf("Expected key generation to be refused after a read error, got %v", err)
 		}
 	})
 

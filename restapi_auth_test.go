@@ -10,6 +10,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -138,7 +139,7 @@ func TestLoadAPIToken(t *testing.T) {
 		{"trailing CRLF trimmed", write("crlf", "abc\r\n", 0o600), "abc", false, false},
 		{"surrounding space trimmed", write("space", " abc \n", 0o600), "abc", false, false},
 		{"group-readable is fine", write("group", "abc", 0o640), "abc", false, false},
-		{"world-readable warns", write("world", "abc", 0o644), "abc", false, true},
+		{"world-readable warns on Unix", write("world", "abc", 0o644), "abc", false, runtime.GOOS != "windows"},
 		{"inner space refused", write("inner", "a bc", 0o600), "", true, false},
 		{"control character refused", write("control", "a\x01bc", 0o600), "", true, false},
 		{"empty file refused", write("empty", "\n", 0o600), "", true, false},
@@ -218,6 +219,9 @@ func unixClient(path string) *http.Client {
 // TestUnixSocketServesAndIsRemovedOnStop drives Run, which registers on
 // http.DefaultServeMux and so can only be called once per test binary.
 func TestUnixSocketServesAndIsRemovedOnStop(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uniqush does not serve Unix sockets on Windows")
+	}
 	path := filepath.Join(t.TempDir(), "uniqush.sock")
 	ln, err := listen("unix:"+path, 0o640)
 	if err != nil {
@@ -252,6 +256,9 @@ func TestUnixSocketServesAndIsRemovedOnStop(t *testing.T) {
 }
 
 func TestListenUnixLeavesWhatIsNotAStaleSocket(t *testing.T) {
+	if runtime.GOOS == "windows" {
+		t.Skip("uniqush does not serve Unix sockets on Windows")
+	}
 	dir := t.TempDir()
 	stale := filepath.Join(dir, "stale.sock")
 	staleListener, err := net.Listen("unix", stale)

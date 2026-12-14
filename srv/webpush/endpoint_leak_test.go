@@ -5,6 +5,7 @@ import (
 	"net"
 	"net/http"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"testing"
@@ -114,14 +115,18 @@ func TestRefusedLocalPortDoesNotQuoteTheEndpoint(t *testing.T) {
 	if !ok {
 		t.Fatalf("Expected a ConnectionError, got %T: %v", result.Err, result.Err)
 	}
-	if !strings.Contains(connErr.Error(), "connection refused") {
+	refused := syscall.ECONNREFUSED
+	if runtime.GOOS == "windows" {
+		refused = syscall.Errno(10061)
+	}
+	if !errors.Is(connErr.Err, refused) {
+		t.Fatalf("The connection refusal is no longer reachable: %v", connErr.Err)
+	}
+	if !strings.Contains(connErr.Error(), connErr.Err.Error()) {
 		t.Errorf("The cause is missing from %q", connErr)
 	}
 	if strings.Contains(connErr.Error(), secretToken) {
 		t.Errorf("%q leaks the endpoint", connErr)
-	}
-	if !errors.Is(connErr.Err, syscall.ECONNREFUSED) {
-		t.Errorf("ECONNREFUSED is no longer reachable: %v", connErr.Err)
 	}
 }
 
