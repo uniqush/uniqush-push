@@ -22,9 +22,15 @@ import (
 	"errors"
 	"io"
 	"net"
+	"runtime"
 	"syscall"
 
 	"github.com/uniqush/uniqush-push/push"
+)
+
+const (
+	wsaConnectionReset   = syscall.Errno(10054)
+	wsaConnectionRefused = syscall.Errno(10061)
 )
 
 // retryTransientConnectionError moves transport errors into the retry path
@@ -63,6 +69,9 @@ func transientConnectionFailure(err error) bool {
 	}
 	if errors.Is(err, syscall.ECONNRESET) || errors.Is(err, syscall.ECONNREFUSED) ||
 		errors.Is(err, io.EOF) || errors.Is(err, io.ErrUnexpectedEOF) {
+		return true
+	}
+	if runtime.GOOS == "windows" && (errors.Is(err, wsaConnectionReset) || errors.Is(err, wsaConnectionRefused)) {
 		return true
 	}
 	var timeoutErr interface{ Timeout() bool }
