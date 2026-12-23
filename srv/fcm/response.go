@@ -100,6 +100,14 @@ func (ps *pushService) interpretResponse(response *http.Response, psp *push.Push
 
 	failure := new(errorResponse)
 	if err := json.Unmarshal(body, failure); err != nil {
+		// A proxy or frontend can answer a 5xx without FCM's JSON. It is as
+		// transient as one that has it.
+		if response.StatusCode >= 500 {
+			return push.NewRetryErrorWithReason(psp, dp, notif,
+				retryAfter(response.Header, time.Now(), defaultServerRetry),
+				fmt.Errorf("FCM returned HTTP %d with a non-JSON body (%.120q)",
+					response.StatusCode, strings.TrimSpace(string(body))))
+		}
 		// A non-JSON body means something between us and FCM answered, which is
 		// exactly what the decommissioned legacy endpoint does: it returns an
 		// HTML 404 from the Google frontend. Say so, because "invalid character

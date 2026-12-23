@@ -866,6 +866,35 @@ func TestErrorMapping(t *testing.T) {
 			},
 		},
 		{
+			name: "an HTML 503 retries and honours Retry-After", status: 503,
+			body:   "<html><title>503 Service Unavailable</title></html>",
+			header: http.Header{"Retry-After": []string{"120"}},
+			expected: func(t *testing.T, err push.Error) {
+				retry, ok := err.(*push.RetryError)
+				if !ok {
+					t.Fatalf("Expected RetryError, got %T: %v", err, err)
+				}
+				if retry.After.Seconds() != 120 {
+					t.Errorf("Expected the Retry-After header to be honoured, got %v", retry.After)
+				}
+				if strings.Contains(err.Error(), "legacy") {
+					t.Errorf("Expected no legacy API hint for a server error, got: %v", err)
+				}
+			},
+		},
+		{
+			name: "an empty 502 retries after the default delay", status: 502,
+			expected: func(t *testing.T, err push.Error) {
+				retry, ok := err.(*push.RetryError)
+				if !ok {
+					t.Fatalf("Expected RetryError, got %T: %v", err, err)
+				}
+				if retry.After != defaultServerRetry {
+					t.Errorf("Expected a delay of %v, got %v", defaultServerRetry, retry.After)
+				}
+			},
+		},
+		{
 			// Exactly what the decommissioned legacy endpoint returns today.
 			name: "an HTML 404 explains the legacy decommission", status: 404,
 			body: "<HTML><HEAD><TITLE>Not Found</TITLE></HEAD></HTML>",
