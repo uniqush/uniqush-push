@@ -1,7 +1,7 @@
 uniqush-push NEWS
 
-Unreleased
-----------
+23 Dec 2026, uniqush-push 2.12.1
+--------------------------------
 
 Health checks:
 
