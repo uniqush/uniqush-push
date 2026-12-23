@@ -231,7 +231,7 @@ func (ps *pushService) BuildPushServiceProviderFromMap(kv map[string]string, psp
 // The consequence is that the two shapes have different names, so an existing
 // certificate-based service cannot be switched to token auth in place --
 // /addpsp rejects it as a conflicting second provider. See
-// docs/apns-verification-plan.md; it is called out there rather than worked
+// docs/design/apns-verification-plan.md; it is called out there rather than worked
 // around here, because the workaround an operator would reach for (/rmpsp then
 // /addpsp) is exactly what destroys the subscriptions.
 //

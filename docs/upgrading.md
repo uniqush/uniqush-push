@@ -5,10 +5,11 @@ longer version for operators, and points at the documents that go deeper still.
 [api.md](api.md) is the reference for the API as it is now.
 
 - From **2.10.0**, read [Upgrading from 2.10.0](#upgrading-from-2100).
-- From **2.8.0**, read [Upgrading from 2.8.0](#upgrading-from-280).
+- From **2.8.0**, read [Upgrading from 2.8.0](#upgrading-from-280) and then the
+  2.10.0 section.
 - From **2.7.0**, read [Upgrading from 2.7.0 to 2.8.0](#upgrading-from-270-to-280)
-  first and then the 2.8.0 section. You can go straight to 2.9.0; the two
-  sections do not assume you stopped at 2.8.0 in between.
+  first and then the 2.8.0 and 2.10.0 sections. You can go straight to the
+  latest release; the sections do not assume you stopped in between.
 - From the **Klippa fork**, read
   [Migrating from the Klippa fork](#migrating-from-the-klippa-fork).
 
@@ -252,7 +253,7 @@ this as a required upgrade.
 conformance suite that drives the real HTTP/2 transport against a simulator
 enforcing Apple's documented contract, and by a live probe against Apple's
 sandbox, but delivery to a device needs a paid Apple Developer Program
-membership. [apns-verification-plan.md](apns-verification-plan.md) describes
+membership. [apns-verification-plan.md](design/apns-verification-plan.md) describes
 what is covered and what is not; reports from anyone who can run the rest are
 very welcome.
 
@@ -321,7 +322,7 @@ annually and is per-app. The key must be P-256, since ES256 accepts nothing
 else; a P-384 key is rejected at `/addpsp` rather than on the first push.
 
 Two things about the implementation matter operationally, and both are
-explained in full in [apns-verification-plan.md](apns-verification-plan.md#token-p8-authentication)
+explained in full in [apns-verification-plan.md](design/apns-verification-plan.md#token-p8-authentication)
 and [adr/0001-deterministic-apns-provider-tokens.md](adr/0001-deterministic-apns-provider-tokens.md):
 
 - The token is refreshed every 35 minutes, a number bounded on both sides by
@@ -371,7 +372,7 @@ Two things are refused that were not before:
   have disabled certificate verification on connections to Apple. The check
   normalises the hostname through IDNA before matching `push.apple.com`.
 
-The [README](../README.md#apns) has the worked examples.
+[api.md](api.md#apns) has the worked examples.
 
 ### FCM
 
@@ -443,8 +444,9 @@ monitoring -- for a daemon that makes a single API call.
 A new backend, registered as both `webpush` and `unifiedpush`. It is the only
 one with no vendor account, certificate or API key, and it reaches de-Googled
 Android devices, Linux desktops and browsers. The
-[README](../README.md#unifiedpush--web-push) has setup instructions,
-`uniqush-push -generate-vapid-keys`, and the SSRF note explaining why pushes to
+[setup instructions](webpush.md) start with
+`uniqush-push -generate-vapid-keys`, and
+[Where pushes may go](operations.md#where-pushes-may-go) explains why pushes to
 private addresses are refused by default and how `allow_private_addresses` and
 `allowed_hosts` relax that.
 
@@ -496,7 +498,7 @@ Three changes, in the order you meet them:
 
 The `srv.dp-2-psp` index is still written and still consulted to break a tie,
 so this release can be rolled back without repairing anything.
-[delivery-point-rebinding.md](delivery-point-rebinding.md) explains what
+[delivery-point-rebinding.md](design/delivery-point-rebinding.md) explains what
 `/checkdb` reports and why each change is shaped the way it is.
 
 ### For embedders
@@ -526,7 +528,6 @@ the 2.8.0 and 2.10.0 sections, as well as this one:
   3.0.0 to 3.0.3 kept `credentialsfile` in their fixed data, so uniqush names
   them differently and fails every push to them with `NoCredentialsFile`; see
   [below](#providers-from-the-forks-300-to-303).
-- Run [`/rebuildsubscriberindex`](#run-rebuildsubscriberindex-once) once.
 - Run [`/rebuildsubscriberindex`](#run-rebuildsubscriberindex-once) once.
 - `uniqush.notification.fcm` is passed through to FCM as is, where the fork kept
   only `title`, `body` and `image`.

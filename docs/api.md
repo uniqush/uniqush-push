@@ -3,9 +3,8 @@
 Everything `uniqush-push` does is driven over plain HTTP on the address in
 `[WebFrontend] addr` (default `localhost:9898`, or a unix socket; see
 [Authentication](#authentication)). This document is the
-reference for that API as of the current version; the README has worked
-examples per backend and [upgrading.md](upgrading.md) covers what changed
-from 2.7.0.
+reference for that API as of the current version; [upgrading.md](upgrading.md)
+covers what changed from 2.7.0.
 
 ## Conventions
 
@@ -181,8 +180,8 @@ see [upgrading.md](upgrading.md#fcm).
 | `vapidprivatekey` | The matching private key, base64url. Not fixed. |
 | `subscriber` | The VAPID contact (RFC 8292): an email address (`admin@example.org`), a `mailto:` URI (`mailto:admin@example.org`) or an `https:` URL (`https://example.org/contact`). `/addpsp` refuses anything else; `/rmpsp` does not, so a provider added before uniqush checked stays removable. An address, either way it is given, is stored and shown by `/psps` bare and signed as `mailto:admin@example.org`, so the two forms are the same provider; a URL is stored, shown and signed as given. Fixed. |
 
-`uniqush-push -generate-vapid-keys` prints a pair in exactly this form. The
-README walks through the whole setup.
+`uniqush-push -generate-vapid-keys` prints a pair in exactly this form.
+[webpush.md](webpush.md) walks through the whole setup.
 
 ### `/rmpsp`
 
@@ -607,7 +606,7 @@ For Web Push the preview is the plaintext before encryption.
 No parameters. Scans the whole database and reports what does not add up,
 changing nothing. It walks the keyspace with `SCAN` and takes no lock, so it
 can be run against a live server. Run it before upgrading a database created
-before uniqush 2.6.0; see [delivery-point-rebinding.md](delivery-point-rebinding.md).
+before uniqush 2.6.0; see [delivery-point-rebinding.md](design/delivery-point-rebinding.md).
 
     {"services":3,"push_service_providers":4,"delivery_points":1200,"delivery_point_bindings":1200,
      "subscribers":800,"counts":{"leaked_counter":2},

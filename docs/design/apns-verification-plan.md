@@ -164,7 +164,7 @@ The decision, the alternatives that were rejected (sharing the token through
 redis, caching it in a local file, handling the rejection reactively alone), and
 how the implementation is verified against the RFC's published test vectors are
 recorded in
-[adr/0001-deterministic-apns-provider-tokens.md](adr/0001-deterministic-apns-provider-tokens.md).
+[adr/0001-deterministic-apns-provider-tokens.md](../adr/0001-deterministic-apns-provider-tokens.md).
 
 APNs failures are also classified now: transient ones are retried with a
 backoff, and credential or configuration failures are reported against the
