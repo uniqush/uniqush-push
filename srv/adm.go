@@ -48,6 +48,18 @@ type pspLockRequest struct {
 	respCh chan<- *pspLockResponse
 }
 
+// admCredentials are what an access token is issued for. Services can share them.
+type admCredentials struct {
+	clientid     string
+	clientsecret string
+}
+
+// admToken is an access token as a provider's VolatileData stores it.
+type admToken struct {
+	token  string
+	expire string
+}
+
 type admPushService struct {
 	pspLock chan *pspLockRequest
 	client  *http.Client
@@ -123,12 +135,15 @@ func (adm *admPushService) BuildDeliveryPointFromMap(kv map[string]string, dp *p
 	return nil
 }
 
+// admPspLocker answers each request with a copy of its provider that has a
+// current access token. A copy, because retries of one push share a provider,
+// and storing an updated one reads it while other pushes are running.
 func admPspLocker(lockChan <-chan *pspLockRequest, client *http.Client) {
-	pspLockMap := make(map[string]*push.PushServiceProvider, 10)
+	tokens := make(map[admCredentials]admToken, 10)
 	for req := range lockChan {
 		var ok bool
 		var clientid string
-		psp := req.psp
+		psp := req.psp.Clone()
 
 		resp := new(pspLockResponse)
 		if clientid, ok = psp.FixedData["clientid"]; !ok {
@@ -137,18 +152,19 @@ func admPspLocker(lockChan <-chan *pspLockRequest, client *http.Client) {
 			continue
 		}
 
-		if psp, ok = pspLockMap[clientid]; !ok {
-			psp = req.psp
-			pspLockMap[clientid] = psp
+		credentials := admCredentials{clientid, psp.FixedData["clientsecret"]}
+		if token, cached := tokens[credentials]; cached {
+			psp.VolatileData["token"] = token.token
+			psp.VolatileData["expire"] = token.expire
 		}
 		resp.err = requestToken(psp, client)
 		resp.psp = psp
-		if resp.err != nil {
-			if _, ok := resp.err.(*push.PushServiceProviderUpdate); ok {
-				pspLockMap[clientid] = psp
-			} else {
-				delete(pspLockMap, clientid)
-			}
+		// A failed exchange must not hide another provider's usable stored token.
+		_, updated := resp.err.(*push.PushServiceProviderUpdate)
+		if credentials.clientsecret != "" && (updated || resp.err == nil) {
+			tokens[credentials] = admToken{psp.VolatileData["token"], psp.VolatileData["expire"]}
+		} else {
+			delete(tokens, credentials)
 		}
 		req.respCh <- resp
 	}
