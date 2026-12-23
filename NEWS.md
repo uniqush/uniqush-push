@@ -26,6 +26,10 @@ Push delivery:
 
 - Bugfix: Windows now retries connection refusals and resets reported by Winsock.
 
+FCM:
+
+- Bugfix: An FCM 5xx answer without a JSON body, such as an HTML 502, is now retried.
+
 29 Oct 2026, uniqush-push 2.12.0
 --------------------------------
 
