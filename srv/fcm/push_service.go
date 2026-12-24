@@ -41,7 +41,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -86,12 +88,6 @@ const (
 	// own section, holding a per-push timeout in seconds.
 	optionRequestTimeout = "request_timeout"
 
-	// tokenFetchTimeout bounds an OAuth2 token fetch, which is a different
-	// operation from a push: it is Google's token endpoint rather than FCM, it
-	// happens once per hour per provider rather than once per device, and it is
-	// not the thing request_timeout is about. Fixed, and generous.
-	tokenFetchTimeout = 30 * time.Second
-
 	// defaultTTLSeconds matches the legacy backend's default of one hour.
 	defaultTTLSeconds = 60 * 60
 
@@ -118,6 +114,13 @@ const (
 	priorityNormal = "NORMAL"
 	priorityHigh   = "HIGH"
 )
+
+// tokenFetchTimeout bounds an OAuth2 token fetch, which is a different
+// operation from a push: it is Google's token endpoint rather than FCM, it
+// happens once per hour per provider rather than once per device, and it is
+// not the thing request_timeout is about. Fixed, and generous; a variable only
+// so that tests can shorten it.
+var tokenFetchTimeout = 30 * time.Second
 
 // HTTPClient is the mockable subset of http.Client used here.
 type HTTPClient interface {
@@ -225,7 +228,9 @@ func (ps *pushService) OverrideClientFactory(factory func(*push.PushServiceProvi
 // CredentialsFromJSONWithType rather than the deprecated CredentialsFromJSON:
 // it verifies the file really is a service account rather than, say, an
 // external-account config pointing somewhere else.
-func loadCredentials(path string) (*google.Credentials, error) {
+//
+// Tokens are later fetched with the HTTP client in ctx, if it carries one.
+func loadCredentials(ctx context.Context, path string) (*google.Credentials, error) {
 	if path == "" {
 		return nil, errors.New("NoCredentialsFile")
 	}
@@ -234,11 +239,52 @@ func loadCredentials(path string) (*google.Credentials, error) {
 		return nil, fmt.Errorf("could not read credentialsfile %q: %w", path, err)
 	}
 	credentials, err := google.CredentialsFromJSONWithType(
-		context.Background(), data, google.ServiceAccount, tokenScope)
+		ctx, data, google.ServiceAccount, tokenScope)
 	if err != nil {
 		return nil, fmt.Errorf("could not parse credentialsfile %q: %w", path, err)
 	}
 	return credentials, nil
+}
+
+// tokenFetcher fetches access tokens, and is also the transport they are
+// fetched over, so that it can say why a fetch failed: x/oauth2 keeps only the
+// text of a network error, and the backend needs the error itself to tell
+// whether a retry can succeed.
+//
+// It has no lock because oauth2.NewClient never calls Token concurrently.
+type tokenFetcher struct {
+	source oauth2.TokenSource
+	err    error
+}
+
+// RoundTrip reads the whole answer, so that the timeout covers it and a
+// connection lost halfway is reported like one that was never made. An
+// http.Client's own Timeout would reach here only as "request canceled".
+func (f *tokenFetcher) RoundTrip(request *http.Request) (*http.Response, error) {
+	ctx, cancel := context.WithTimeout(request.Context(), tokenFetchTimeout)
+	defer cancel()
+	response, err := http.DefaultTransport.RoundTrip(request.WithContext(ctx))
+	if err == nil {
+		var body []byte
+		body, err = io.ReadAll(io.LimitReader(response.Body, 1<<20))
+		response.Body.Close()
+		response.Body = io.NopCloser(bytes.NewReader(body))
+	}
+	if err != nil {
+		// A *url.Error because, unlike fmt.Errorf's, it still says it is a timeout.
+		f.err = &url.Error{Op: "Fetch token from", URL: request.URL.String(), Err: err}
+		return nil, err
+	}
+	return response, nil
+}
+
+func (f *tokenFetcher) Token() (*oauth2.Token, error) {
+	f.err = nil
+	token, err := f.source.Token()
+	if err != nil && f.err != nil {
+		return nil, f.err
+	}
+	return token, err
 }
 
 // newAuthenticatedClient builds an OAuth2 client for a provider.
@@ -246,10 +292,14 @@ func loadCredentials(path string) (*google.Credentials, error) {
 // The returned client refreshes the access token by itself: oauth2 wraps the
 // token source in a caching one that re-mints shortly before the hour is up.
 func (ps *pushService) newAuthenticatedClient(psp *push.PushServiceProvider) (HTTPClient, error) {
-	credentials, err := loadCredentials(psp.VolatileData["credentialsfile"])
+	tokens := new(tokenFetcher)
+	credentials, err := loadCredentials(
+		context.WithValue(context.Background(), oauth2.HTTPClient, &http.Client{Transport: tokens}),
+		psp.VolatileData["credentialsfile"])
 	if err != nil {
 		return nil, err
 	}
+	tokens.source = credentials.TokenSource
 
 	transport := &http.Transport{
 		// Google's default of 2 idle connections per host is the documented
@@ -262,10 +312,10 @@ func (ps *pushService) newAuthenticatedClient(psp *push.PushServiceProvider) (HT
 		ExpectContinueTimeout: 1 * time.Second,
 		ForceAttemptHTTP2:     true,
 	}
-	base := &http.Client{Transport: transport, Timeout: tokenFetchTimeout}
+	base := &http.Client{Transport: transport}
 	ctx := context.WithValue(context.Background(), oauth2.HTTPClient, base)
 
-	client := oauth2.NewClient(ctx, credentials.TokenSource)
+	client := oauth2.NewClient(ctx, tokens)
 	// No Timeout on the client that sends pushes: pushOne gives every request a
 	// context carrying the configured deadline. A client-level timeout would be
 	// a second, invisible one -- fixed at whatever request_timeout said when
@@ -366,7 +416,7 @@ func (ps *pushService) BuildPushServiceProviderFromMap(kv map[string]string, psp
 	// catches a path pointing at the wrong JSON entirely -- an API key, an OAuth
 	// client, a downloaded google-services.json -- which is an easy mistake and
 	// an opaque one to debug at push time.
-	credentials, err := loadCredentials(credentialsFile)
+	credentials, err := loadCredentials(context.Background(), credentialsFile)
 	if err != nil {
 		return err
 	}
@@ -392,7 +442,7 @@ func (ps *pushService) credentialsProjectID(psp *push.PushServiceProvider) (stri
 	if id, ok := ps.projectIDs.Load(path); ok {
 		return id.(string), nil
 	}
-	credentials, err := loadCredentials(path)
+	credentials, err := loadCredentials(context.Background(), path)
 	if err != nil {
 		return "", err
 	}
@@ -691,6 +741,12 @@ func (ps *pushService) pushOne(client HTTPClient, url string, psp *push.PushServ
 	response, err := client.Do(request)
 	if err != nil {
 		result.Err = push.NewConnectionError(err)
+		// The token endpoint answered, but with a failure of its own.
+		var refused *oauth2.RetrieveError
+		if errors.As(err, &refused) && refused.Response.StatusCode >= 500 {
+			result.Err = push.NewRetryErrorWithReason(psp, dp, notif,
+				retryAfter(refused.Response.Header, time.Now(), defaultServerRetry), result.Err)
+		}
 		return result
 	}
 	defer response.Body.Close()
