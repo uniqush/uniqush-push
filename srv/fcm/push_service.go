@@ -743,9 +743,18 @@ func (ps *pushService) pushOne(client HTTPClient, url string, psp *push.PushServ
 		result.Err = push.NewConnectionError(err)
 		// The token endpoint answered, but with a failure of its own.
 		var refused *oauth2.RetrieveError
-		if errors.As(err, &refused) && refused.Response.StatusCode >= 500 {
+		if errors.As(err, &refused) {
+			var delay time.Duration
+			switch status := refused.Response.StatusCode; {
+			case status == http.StatusTooManyRequests:
+				delay = defaultQuotaRetry
+			case status >= 500:
+				delay = defaultServerRetry
+			default:
+				return result
+			}
 			result.Err = push.NewRetryErrorWithReason(psp, dp, notif,
-				retryAfter(refused.Response.Header, time.Now(), defaultServerRetry), result.Err)
+				retryAfter(refused.Response.Header, time.Now(), delay), result.Err)
 		}
 		return result
 	}

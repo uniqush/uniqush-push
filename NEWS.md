@@ -5,7 +5,7 @@ Unreleased
 
 FCM:
 
-- Bugfix: A push that needed a new access token was lost if Google's token endpoint answered 5xx or the
+- Bugfix: A push that needed a new access token was lost if Google's token endpoint answered 429 or 5xx or the
   connection to it failed, and waited forever if the endpoint did not answer. The token request now times out
   after 30 seconds, and these failures are retried.
 

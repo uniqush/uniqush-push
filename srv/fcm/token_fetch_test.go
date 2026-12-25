@@ -60,6 +60,23 @@ func TestTokenEndpointServerErrorIsRetried(t *testing.T) {
 	}
 }
 
+func TestTokenEndpointRateLimitIsRetried(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		w.WriteHeader(http.StatusTooManyRequests)
+	}))
+	defer server.Close()
+
+	result := pushWithTokenEndpoint(t, server.URL)
+
+	retry, ok := result.Err.(*push.RetryError)
+	if !ok {
+		t.Fatalf("result error = %T %v, want *push.RetryError", result.Err, result.Err)
+	}
+	if retry.After != defaultQuotaRetry {
+		t.Errorf("retry after %v, want %v as for a 429 from FCM", retry.After, defaultQuotaRetry)
+	}
+}
+
 func TestRefusedCredentialsAreNotRetried(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
 		w.WriteHeader(http.StatusBadRequest)
