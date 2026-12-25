@@ -1,5 +1,13 @@
 uniqush-push NEWS
 
+Unreleased
+----------
+
+ADM:
+
+- Bugfix: Services sharing a `clientid` used each other's provider, so a removed device was listed under the
+  wrong service. Refreshing the access token during other pushes could also crash uniqush.
+
 23 Dec 2026, uniqush-push 2.12.1
 --------------------------------
 
