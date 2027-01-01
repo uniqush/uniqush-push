@@ -122,6 +122,12 @@ const (
 // so that tests can shorten it.
 var tokenFetchTimeout = 30 * time.Second
 
+// tokenFailureReuse is how long a failed token fetch answers for the next ones,
+// so that the devices of a push waiting behind it don't each repeat it in turn.
+// It is shorter than the backend's shortest retry delay, so a retry never
+// gets the failure that scheduled it.
+const tokenFailureReuse = time.Second
+
 // HTTPClient is the mockable subset of http.Client used here.
 type HTTPClient interface {
 	Do(*http.Request) (*http.Response, error)
@@ -253,8 +259,10 @@ func loadCredentials(ctx context.Context, path string) (*google.Credentials, err
 //
 // It has no lock because oauth2.NewClient never calls Token concurrently.
 type tokenFetcher struct {
-	source oauth2.TokenSource
-	err    error
+	source   oauth2.TokenSource
+	err      error // of the last request, if it got no answer
+	failure  error // of the last fetch
+	failedAt time.Time
 }
 
 // RoundTrip reads the whole answer, so that the timeout covers it and a
@@ -279,11 +287,15 @@ func (f *tokenFetcher) RoundTrip(request *http.Request) (*http.Response, error) 
 }
 
 func (f *tokenFetcher) Token() (*oauth2.Token, error) {
+	if f.failure != nil && time.Since(f.failedAt) < tokenFailureReuse {
+		return nil, f.failure
+	}
 	f.err = nil
 	token, err := f.source.Token()
 	if err != nil && f.err != nil {
-		return nil, f.err
+		err = f.err
 	}
+	f.failure, f.failedAt = err, time.Now()
 	return token, err
 }
 

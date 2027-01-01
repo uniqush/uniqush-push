@@ -12,7 +12,7 @@ FCM:
 
 - Bugfix: A push that needed a new access token was lost if Google's token endpoint answered 429 or 5xx or the
   connection to it failed, and waited forever if the endpoint did not answer. The token request now times out
-  after 30 seconds, and these failures are retried.
+  after 30 seconds, and these failures are retried. Devices waiting for the same token share one failed request.
 
 23 Dec 2026, uniqush-push 2.12.1
 --------------------------------
