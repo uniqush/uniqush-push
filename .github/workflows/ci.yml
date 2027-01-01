@@ -96,7 +96,7 @@ jobs:
       # There is a backlog of pre-existing findings, so this job gates on newly
       # introduced issues only. Run `golangci-lint run` locally with no flags to
       # see the whole backlog.
-      - uses: golangci/golangci-lint-action@v9
+      - uses: golangci/golangci-lint-action@v10
         with:
           version: v2.14.0
           args: --new-from-merge-base=origin/${{ github.base_ref || 'master' }}
