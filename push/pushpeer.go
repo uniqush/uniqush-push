@@ -23,6 +23,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"strconv"
 	"strings"
 	"sync"
@@ -206,6 +207,15 @@ func NewEmptyPushServiceProvider() *PushServiceProvider {
 	psp := new(PushServiceProvider)
 	psp.InitPushPeer()
 	return psp
+}
+
+// Clone returns a copy whose data can be changed without affecting psp.
+func (psp *PushServiceProvider) Clone() *PushServiceProvider {
+	clone := NewEmptyPushServiceProvider()
+	clone.pushServiceType = psp.pushServiceType
+	maps.Copy(clone.FixedData, psp.FixedData)
+	maps.Copy(clone.VolatileData, psp.VolatileData)
+	return clone
 }
 
 // IsSamePSP returns whether or not the name, FixedData, and VolatileData of two PSPs are identical.
