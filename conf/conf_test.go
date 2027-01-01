@@ -159,6 +159,34 @@ func TestComments(t *testing.T) {
 	}
 }
 
+// Comments apply to the whole line, not only option values, so a comment after
+// a section header must not turn the header into a continuation of the option
+// before it.
+func TestSectionHeadersMayHaveInlineComments(t *testing.T) {
+	c := readOrFail(t, strings.Join([]string{
+		"[default]",
+		"previous = value",
+		"[WebFrontend] # frontend",
+		"addr = localhost:9898",
+		"[apns] ; push provider",
+		"request_timeout = 20",
+	}, "\n"))
+
+	if value, err := c.GetString("default", "previous"); err != nil || value != "value" {
+		t.Errorf("GetString(default, previous) = %q, %v; want %q", value, err, "value")
+	}
+	for _, testCase := range []struct{ section, option, want string }{
+		{"WebFrontend", "addr", "localhost:9898"},
+		{"apns", "request_timeout", "20"},
+	} {
+		value, err := c.GetString(testCase.section, testCase.option)
+		if err != nil || value != testCase.want {
+			t.Errorf("GetString(%q, %q) = %q, %v; want %q",
+				testCase.section, testCase.option, value, err, testCase.want)
+		}
+	}
+}
+
 // TestAnOptionBeginningWithRemIsTreatedAsAComment records a trap rather than
 // endorsing it. "rem" is the DOS comment keyword, and it is matched as a prefix,
 // so an option named remove_stale is silently discarded.

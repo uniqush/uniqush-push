@@ -14,6 +14,11 @@ FCM:
   connection to it failed, and waited forever if the endpoint did not answer. The token request now times out
   after 30 seconds, and these failures are retried. Devices waiting for the same token share one failed request.
 
+Configuration:
+
+- Bugfix: An inline comment after a `[section]` header is now treated as a comment instead of being appended to
+  the previous option or rejected as an unparseable line.
+
 23 Dec 2026, uniqush-push 2.12.1
 --------------------------------
 
