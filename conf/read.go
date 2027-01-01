@@ -66,6 +66,9 @@ func (c *ConfigFile) Read(reader io.Reader) (err error) {
 	for {
 		l, buferr := buf.ReadString('\n') // parse line-by-line
 		l = strings.TrimSpace(l)
+		// Strip trailing comments before classifying the line, so one after a
+		// section header is not mistaken for a continuation of the last option.
+		l = strings.TrimSpace(stripComments(l))
 
 		if buferr != nil {
 			// Anything other than the end of the input is a failure to read the
@@ -107,12 +110,12 @@ func (c *ConfigFile) Read(reader io.Reader) (err error) {
 			switch i := strings.IndexAny(l, "=:"); {
 			case i > 0: // option and value
 				option = strings.TrimSpace(l[0:i])
-				value := strings.TrimSpace(stripComments(l[i+1:]))
+				value := strings.TrimSpace(l[i+1:])
 				c.AddOption(section, option, value)
 
 			case section != "" && option != "": // continuation of multi-line value
 				prev, _ := c.GetRawString(section, option)
-				value := strings.TrimSpace(stripComments(l))
+				value := strings.TrimSpace(l)
 				c.AddOption(section, option, prev+"\n"+value)
 
 			default:
